@@ -227,7 +227,8 @@ OneSignalDeferred.push(async function (OneSignal) {
     <button class="step" id="next" type="button" aria-label="Next day">&#8250;</button>
   </div>
   <main id="view" aria-live="polite"></main>
-  <footer>Scripture is from the King James Version (public domain). Reflections and lessons are original. Audio voiced with ElevenLabs.</footer>
+  <footer>Scripture is from the King James Version (public domain). Reflections and lessons are original. Audio voiced with ElevenLabs.
+    <button type="button" class="linkbtn" id="pushfix" style="display:block;margin:0.6rem auto 0">🔔 Not getting notifications? Reset them</button></footer>
 </div>
 
 <nav aria-label="Sections"><div class="tabs" id="tabs"></div></nav>
@@ -1039,6 +1040,27 @@ window.addEventListener("appinstalled", function () { installBtn.hidden = true; 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
 }
+
+// Notification reset: removes only First Light's OneSignal worker and its saved sign-up, so Chrome makes a
+// fresh notification address next time the bell is used. Other apps on this web address are not touched.
+document.getElementById("pushfix").addEventListener("click", function () {
+  if (!confirm("Reset First Light notifications on this phone? After the app reloads, tap the bell and choose Subscribe.")) return;
+  var done = function () {
+    try { indexedDB.deleteDatabase("ONE_SIGNAL_SDK_DB"); } catch (e) {}
+    try { Object.keys(localStorage).forEach(function (k) { if (/^onesignal/i.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    toast("Notifications reset. Reloading…");
+    setTimeout(function () { location.reload(); }, 1300);
+  };
+  if (!("serviceWorker" in navigator)) { done(); return; }
+  navigator.serviceWorker.getRegistrations().then(function (regs) {
+    return Promise.all(regs.filter(function (r) { return r.scope.indexOf("/First-Light/push/onesignal/") > -1; }).map(function (r) {
+      return r.pushManager.getSubscription()
+        .then(function (sub) { return sub ? sub.unsubscribe() : true; })
+        .catch(function () {})
+        .then(function () { return r.unregister(); });
+    }));
+  }).catch(function () {}).then(done);
+});
 </script>
 </body>
 </html>
