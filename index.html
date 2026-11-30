@@ -205,6 +205,14 @@ OneSignalDeferred.push(async function (OneSignal) {
       offset: { bottom: "84px", right: "14px" }
     }
   });
+  // Tell the private counter whether this phone gets notifications, now and whenever it changes.
+  try {
+    window.flPush = !!OneSignal.User.PushSubscription.optedIn;
+    OneSignal.User.PushSubscription.addEventListener("change", function (e) {
+      window.flPush = !!(e && e.current && e.current.optedIn);
+      if (window.flPing) window.flPing(true);
+    });
+  } catch (e) {}
 });
 </script>
 </head>
@@ -969,6 +977,7 @@ function render() {
   if (tab === "saved") renderSaved(view);
   else if (tab === "ask") renderAsk(view);
   else { shown = currentItem(tab, offset); view.appendChild(renderCard(tab, shown)); }
+  if (preview && tab !== "ask" && typeof statsCard === "function") statsCard(view);
   if (speakingId && (!shown || shown.id !== speakingId)) stopSpeech();
   renderTabs();
   renderDayNav();
@@ -1039,6 +1048,60 @@ window.addEventListener("appinstalled", function () { installBtn.hidden = true; 
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+
+// Private counter: each phone gets a random anonymous ID and checks in once a day.
+// The owner sees the totals in preview mode (tap "First Light" 5 times).
+var STATS_URL = "https://first-light-stats.iniobongobot961.workers.dev";
+function flId() {
+  var id = null;
+  try {
+    id = localStorage.getItem("fl-id");
+    if (!id) {
+      id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14));
+      localStorage.setItem("fl-id", id);
+    }
+  } catch (e) {}
+  return id;
+}
+window.flPing = function (force) {
+  try {
+    var d = keyOf(new Date());
+    if (!force && localStorage.getItem("fl-ping") === d) return;
+    var id = flId(); if (!id || typeof fetch !== "function") return;
+    var installed = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    fetch(STATS_URL + "/ping", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id, installed: !!installed, push: !!window.flPush }) })
+      .then(function (r) { if (r.ok) { try { localStorage.setItem("fl-ping", d); } catch (e) {} } })
+      .catch(function () {});
+  } catch (e) {}
+};
+setTimeout(function () { window.flPing(false); }, 4000);
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(function () { window.flPing(false); }, 2000); });
+
+var statsCache = null, statsAt = 0;
+function statsCard(view) {
+  var card = el("article", "card");
+  card.setAttribute("data-sec", "saved");
+  card.appendChild(kickerEl("saved", "Your app · only you see this"));
+  var box = el("div", "body plain", "Loading the numbers…");
+  card.appendChild(box);
+  view.insertBefore(card, view.firstChild);
+  function line(big, text) { var p = el("p", null); p.style.margin = "0 0 0.35rem"; p.appendChild(el("b", null, big + " ")); p.appendChild(document.createTextNode(text)); return p; }
+  function show(s) {
+    box.textContent = "";
+    box.appendChild(line("📲 " + s.installed, s.installed === 1 ? "phone has First Light installed" : "phones have First Light installed"));
+    box.appendChild(line("👥 " + s.phones, "phones have opened it (installed or in the browser)"));
+    box.appendChild(line("☀️ " + s.today, "opened it today, " + s.thisWeek + " this week"));
+    box.appendChild(line("🆕 " + s.newThisWeek, "new this week"));
+    box.appendChild(line("🔔 " + s.notifications, "get notifications"));
+    if (s.since) { var f = el("p", "source", "Counting since " + s.since + "."); box.appendChild(f); }
+  }
+  if (statsCache && Date.now() - statsAt < 60000) { show(statsCache); return; }
+  fetch((STATS_URL || "https://first-light-stats.iniobongobot961.workers.dev") + "/stats", { cache: "no-store" })
+    .then(function (r) { return r.json(); })
+    .then(function (s) { if (s && s.phones != null) { statsCache = s; statsAt = Date.now(); show(s); } else box.textContent = "The counter isn't set up yet."; })
+    .catch(function () { box.textContent = "Couldn't load the numbers right now."; });
 }
 
 // Notification reset: removes only First Light's OneSignal worker and its saved sign-up, so Chrome makes a
