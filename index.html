@@ -235,7 +235,7 @@ OneSignalDeferred.push(async function (OneSignal) {
     <button class="step" id="next" type="button" aria-label="Next day">&#8250;</button>
   </div>
   <main id="view" aria-live="polite"></main>
-  <footer>Scripture is from the King James Version (public domain). Reflections and lessons are original. Audio voiced with ElevenLabs.
+  <footer>Scripture is from the King James Version (public domain). Reflections and lessons are original.
     <button type="button" class="linkbtn" id="pushfix" style="display:block;margin:0.6rem auto 0">🔔 Not getting notifications? Reset them</button></footer>
 </div>
 
@@ -630,11 +630,8 @@ function stopSpeech() {
 }
 // Audio: plays audio/YYYY-MM-DD-verse.mp3, -inspire.mp3, -facts.mp3 or -learn.mp3 if it exists,
 // otherwise the phone voice. The verse also accepts the older name audio/YYYY-MM-DD.mp3.
-function audioUrlsFor(sec, off) {
-  var k = keyOf(dayDate(off));
-  var urls = ["audio/" + k + "-" + sec + ".mp3"];
-  if (sec === "verse") urls.push("audio/" + k + ".mp3");
-  return urls;
+function audioUrlsFor(sec, off) {   // recorded (ElevenLabs) audio switched off: Listen always uses the phone's own voice
+  return [];
 }
 function toggleSpeak(id, text, urls) {
   if (speakingId === id) { stopSpeech(); render(); return; }
